@@ -1,0 +1,336 @@
+{
+  "info": {
+    "_postman_id": "1a9fc092-e4a7-4e31-b10e-9c865bd54342",
+    "name": "Gemos Hub API",
+    "description": "Smoke tests for the public site API and protected product manager API. Run only against a test database.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    { "key": "publicBaseUrl", "value": "http://localhost:3000" },
+    { "key": "managerBaseUrl", "value": "http://localhost:5001/api" },
+    { "key": "testName", "value": "Postman Tester" },
+    { "key": "testEmail", "value": "" },
+    { "key": "testPassword", "value": "postman-test-password" },
+    { "key": "token", "value": "" },
+    { "key": "productId", "value": "" },
+    { "key": "orderProductId", "value": "" },
+    { "key": "orderProductName", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "საჯარო საიტი",
+      "item": [
+        {
+          "name": "მენიუს ნახვა",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{publicBaseUrl}}/api/menu" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Menu endpoint returns 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  const products = pm.response.json();",
+                  "  pm.test('Menu response is an array', function () { pm.expect(products).to.be.an('array'); });",
+                  "  if (products.length > 0) {",
+                  "    pm.collectionVariables.set('orderProductId', products[0].id);",
+                  "    pm.collectionVariables.set('orderProductName', products[0].name);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "შეკვეთის შექმნა",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer\": { \"name\": \"Postman Tester\", \"phone\": \"5550001234\" },\n  \"items\": [\n    { \"productId\": \"{{orderProductId}}\", \"name\": \"{{orderProductName}}\", \"quantity\": 1 }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{publicBaseUrl}}/api/orders" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Order is saved', function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) { pm.test('Response contains an order id', function () { pm.expect(pm.response.json().orderId).to.be.a('string'); }); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gemini ასისტენტი (სურვილისამებრ; შეიძლება quota გამოიყენოს)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"რა მენიუ გაქვთ?\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{publicBaseUrl}}/api/assistant" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Assistant returns a documented status', function () { pm.expect([200, 429, 502, 503, 504]).to.include(pm.response.code); });",
+                  "if (pm.response.code === 200) { pm.test('Assistant response contains an answer', function () { pm.expect(pm.response.json().answer).to.be.a('string').and.not.empty; }); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ავტორიზაცია",
+      "item": [
+        {
+          "name": "რეგისტრაცია (ქმნის სატესტო ანგარიშს)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{testName}}\",\n  \"email\": \"{{testEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{managerBaseUrl}}/auth/register" }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('testEmail', 'postman-' + Date.now() + '@example.com');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Registration returns 201', function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) { pm.collectionVariables.set('token', pm.response.json().token); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "შესვლა",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{testEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{managerBaseUrl}}/auth/login" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Login returns 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) { pm.collectionVariables.set('token', pm.response.json().token); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "მიმდინარე მომხმარებელი",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{managerBaseUrl}}/auth/me" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Current user returns 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Password hash is not returned', function () { pm.expect(pm.response.text()).not.to.include('password'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "დაცული endpoint token-ის გარეშე",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{managerBaseUrl}}/products" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Unauthenticated request returns 401', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "პროდუქტების CRUD (საჭიროებს JWT-ს)",
+      "item": [
+        {
+          "name": "პროდუქტების სია",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{managerBaseUrl}}/products" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Product list returns 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Product list is an array', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "პროდუქტის შექმნა",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Test Product\",\n  \"price\": 1.5,\n  \"category\": \"desserts\",\n  \"inStock\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{managerBaseUrl}}/products" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Product is created', function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) { pm.collectionVariables.set('productId', pm.response.json()._id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "არასწორი პროდუქტის ვალიდაცია",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Invalid Test Product\",\n  \"price\": -1,\n  \"category\": \"desserts\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{managerBaseUrl}}/products" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Invalid product returns 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "პროდუქტის განახლება",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"inStock\": false\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{managerBaseUrl}}/products/{{productId}}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Product is updated', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "პროდუქტის წაშლა",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{managerBaseUrl}}/products/{{productId}}" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Product is deleted', function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
